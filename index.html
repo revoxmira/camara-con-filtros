@@ -1,0 +1,1349 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Cámara con filtros</title>
+<style>
+  :root{
+    --bg:#0a0e13; --panel:#121922; --panel2:#182231; --line:#263448;
+    --ink:#f2f6fb; --muted:#9db0c3; --accent:#2ea8ff; --accent2:#ff4fa3;
+    --ok:#37d99a; --danger:#ff4757; --gold:#f5c451;
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:radial-gradient(1100px 600px at 85% -10%, #17304d 0%, var(--bg) 55%);
+    color:var(--ink);
+    font-family:"Avenir Next","Trebuchet MS",system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button{font:inherit; color:inherit; cursor:pointer; min-height:40px}
+  button:focus-visible, input:focus-visible, select:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  .app{max-width:1180px; margin:0 auto; padding:18px 16px 28px}
+  .top{display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:14px}
+  h1{font-size:clamp(24px,4.5vw,36px); line-height:1.08; margin:0; letter-spacing:-.02em}
+  .sub{color:var(--muted); margin:6px 0 0; font-size:15px; max-width:52ch}
+  .pill{flex:none; display:inline-flex; align-items:center; gap:7px; padding:8px 12px; border:1px solid var(--line);
+    border-radius:999px; background:rgba(18,25,34,.85); font-size:13px; font-weight:600; color:var(--muted)}
+  .pill .dot{width:9px;height:9px;border-radius:50%;background:var(--gold)}
+  .pill.ok{color:var(--ok)} .pill.ok .dot{background:var(--ok)}
+  .layout{display:grid; grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr); gap:18px; align-items:start}
+  .stage{position:relative; border-radius:22px; overflow:hidden; background:#05080c;
+    border:1px solid var(--line); box-shadow:0 24px 60px rgba(0,0,0,.5);
+    --stageH:min(74dvh,760px);
+    aspect-ratio:var(--ar,0.8); max-height:var(--stageH);
+    width:min(100%, calc(var(--stageH) * var(--ar,0.8))); margin-inline:auto}
+  canvas#view{width:100%;height:100%;display:block;object-fit:contain;touch-action:pan-y}
+  canvas#view.draggable{touch-action:none;cursor:grab}
+  .badges{position:absolute; top:12px; left:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none}
+  .badge{background:rgba(5,10,16,.72); backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,.14);
+    padding:6px 11px; border-radius:999px; font-size:13px; font-weight:700}
+  #recBadge{color:#fff; background:rgba(200,20,40,.85)}
+  .countdown{position:absolute; inset:0; display:grid; place-items:center; font-size:120px; font-weight:800;
+    text-shadow:0 6px 40px rgba(0,0,0,.7); pointer-events:none}
+  .flash{position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity .45s ease}
+  .dragHint{position:absolute; left:50%; bottom:14px; transform:translateX(-50%); margin:0; white-space:nowrap;
+    background:rgba(5,10,16,.75); padding:7px 13px; border-radius:999px; font-size:13px; font-weight:600; pointer-events:none}
+  .sources{display:flex; flex-wrap:wrap; gap:9px; margin-top:14px}
+  .btn{display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:999px;
+    border:1px solid var(--line); background:var(--panel2); font-weight:700; font-size:15px}
+  .btn svg{width:19px;height:19px;flex:none}
+  .btn.primary{background:linear-gradient(135deg,#1b8fe0,#2ea8ff); border-color:transparent; color:#fff}
+  .btn:active{transform:scale(.98)}
+  .shootbar{margin-top:14px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    background:rgba(18,25,34,.92); border:1px solid var(--line); border-radius:20px; padding:12px 14px}
+  .seg{display:flex; background:#0b1119; border:1px solid var(--line); border-radius:999px; padding:3px}
+  .seg button{border:0; background:transparent; color:var(--muted); font-weight:700; font-size:14px;
+    padding:7px 13px; border-radius:999px; min-height:36px}
+  .seg button[aria-pressed="true"]{background:var(--accent); color:#fff}
+  .segLabel{font-size:12px; color:var(--muted); font-weight:700; text-align:center; margin:0 0 5px}
+  #shutter{flex:none; width:72px; height:72px; border-radius:50%; border:5px solid #fff;
+    background:radial-gradient(circle at 35% 30%, #ffffff, #c9d6e4); box-shadow:0 8px 26px rgba(0,0,0,.55);
+    position:relative; padding:0}
+  #shutter::after{content:""; position:absolute; inset:9px; border-radius:50%; background:#e8f1f9}
+  #shutter.video::after{background:var(--danger)}
+  #shutter.recording::after{inset:20px; border-radius:8px; background:var(--danger)}
+  #shutter:active{transform:scale(.95)}
+  .status{min-height:22px; color:var(--muted); font-size:14.5px; margin:12px 2px 0}
+  .status strong{color:var(--ink)}
+  .result{margin-top:14px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px}
+  .result h2{margin:0 0 10px; font-size:18px}
+  .result img,.result video{width:100%; max-height:52dvh; object-fit:contain; border-radius:12px; background:#000; display:block}
+  .resultBtns{display:flex; flex-wrap:wrap; gap:9px; margin-top:12px}
+  a.btn{text-decoration:none; color:var(--ink)}
+  a.btn.primary{color:#fff}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden}
+  .tabs{display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--line)}
+  .tabs button{border:0; background:transparent; color:var(--muted); font-weight:800; font-size:14.5px;
+    padding:14px 4px; border-bottom:3px solid transparent; min-height:48px}
+  .tabs button[aria-selected="true"]{color:var(--ink); border-bottom-color:var(--accent); background:var(--panel2)}
+  .pane{padding:16px}
+  .pane h2{font-size:16px; margin:0 0 4px}
+  .pane .hint{color:var(--muted); font-size:13.5px; margin:0 0 14px; line-height:1.45}
+  .chips{display:flex; flex-wrap:wrap; gap:9px}
+  .chip{display:inline-flex; align-items:center; gap:9px; padding:9px 14px 9px 10px; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--panel2); font-weight:700; font-size:14.5px; min-height:44px}
+  .chip .sw{width:24px;height:24px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.25)}
+  .chip[aria-pressed="true"]{border-color:var(--accent); background:#12314d; box-shadow:inset 0 0 0 1px var(--accent)}
+  .field{margin-top:18px}
+  .field label{display:flex; justify-content:space-between; font-weight:700; font-size:14.5px; margin-bottom:8px}
+  .field label output{color:var(--accent); font-variant-numeric:tabular-nums}
+  input[type="range"]{width:100%; accent-color:var(--accent); height:36px; margin:0}
+  input[type="text"]{width:100%; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
+    background:#0b1119; color:var(--ink); font:inherit; font-size:16px}
+  select{padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:#0b1119; color:var(--ink); font:inherit}
+  .switchRow{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-top:1px solid var(--line)}
+  .switchRow:first-of-type{border-top:0}
+  .switchRow .txt b{display:block; font-size:15px}
+  .switchRow .txt span{color:var(--muted); font-size:13px; line-height:1.4; display:block; margin-top:2px}
+  .switch{flex:none; display:inline-flex}
+  .switch input{appearance:none; -webkit-appearance:none; width:56px; height:34px; min-height:34px; margin:0;
+    border-radius:999px; background:#2a3a4f; cursor:pointer; position:relative; transition:background .2s; border:0}
+  .switch input::after{content:""; position:absolute; top:4px; left:4px; width:26px; height:26px; border-radius:50%;
+    background:#fff; transition:transform .2s}
+  .switch input:checked{background:var(--accent)}
+  .switch input:checked::after{transform:translateX(22px)}
+  .note{background:#0d1622; border:1px solid var(--line); border-radius:14px; padding:13px 15px;
+    color:var(--muted); font-size:13.5px; line-height:1.55; margin-top:16px}
+  .note b{color:var(--ink)}
+  footer{color:var(--muted); font-size:13.5px; line-height:1.6; margin-top:20px; max-width:78ch}
+  footer b{color:var(--ink)}
+  [hidden]{display:none !important}
+  @media (max-width:860px){
+    .layout{grid-template-columns:1fr}
+    .app{padding:14px 12px 30px}
+    .stage{--stageH:54dvh}
+    .shootbar{position:sticky; z-index:30;
+      bottom:calc(max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)) + 10px);
+      box-shadow:0 16px 44px rgba(0,0,0,.6); backdrop-filter:blur(10px)}
+    #shutter{width:64px;height:64px}
+    .seg button{padding:7px 10px}
+    .pill{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .flash{transition:none} .btn:active,#shutter:active{transform:none}
+  }
+</style>
+<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Cámara">
+<meta name="apple-mobile-web-app-capable" content="yes"></head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Pon un filtro y dispara</h1>
+      <p class="sub">Filtros en vivo, pegatinas que siguen tu cara y marcos para foto y vídeo corto.</p>
+    </div>
+    <span class="pill" id="facePill"><span class="dot"></span><span id="facePillTxt">Modo prueba</span></span>
+  </header>
+
+  <main class="layout">
+    <section aria-label="Visor">
+      <div class="stage" id="stage">
+        <canvas id="view" width="960" height="1200" aria-label="Vista previa con el filtro aplicado"></canvas>
+        <video id="cam" playsinline muted hidden></video>
+        <div class="badges">
+          <span class="badge" id="sourceBadge">Modo prueba</span>
+          <span class="badge" id="recBadge" hidden>● 0:00</span>
+        </div>
+        <div class="countdown" id="countdown" hidden>3</div>
+        <div class="flash" id="flash"></div>
+        <p class="dragHint" id="dragHint" hidden>Arrastra la pegatina para colocarla</p>
+      </div>
+
+      <div class="sources">
+        <button class="btn primary" id="camBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span id="camBtnTxt">Encender cámara</span>
+        </button>
+        <button class="btn" id="flipBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg>
+          Girar cámara
+        </button>
+        <button class="btn" id="photoBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 19 5-5 3 3 3-3 3 3"/></svg>
+          Usar una foto
+        </button>
+        <button class="btn" id="demoBtn" type="button" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.5 5.6L20 9.3l-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.5-.7z"/></svg>
+          Modo prueba
+        </button>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+      </div>
+
+      <div class="shootbar">
+        <div>
+          <p class="segLabel">Temporizador</p>
+          <div class="seg" id="timerSeg" role="group" aria-label="Temporizador">
+            <button type="button" data-timer="0" aria-pressed="true">0 s</button>
+            <button type="button" data-timer="3" aria-pressed="false">3 s</button>
+            <button type="button" data-timer="5" aria-pressed="false">5 s</button>
+          </div>
+        </div>
+        <button id="shutter" type="button" aria-label="Hacer la foto"></button>
+        <div>
+          <p class="segLabel">Modo</p>
+          <div class="seg" id="modeSeg" role="group" aria-label="Modo de captura">
+            <button type="button" data-mode="foto" aria-pressed="true">Foto</button>
+            <button type="button" data-mode="video" aria-pressed="false">Vídeo</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="status" id="status" aria-live="polite">Estás en <strong>modo prueba</strong>: prueba los filtros y, cuando quieras, enciende la cámara.</p>
+
+      <section class="result" id="result" hidden aria-label="Resultado">
+        <h2 id="resultTitle">Tu foto</h2>
+        <img id="resultImg" alt="Foto capturada con el filtro elegido" hidden>
+        <video id="resultVideo" controls playsinline hidden></video>
+        <div class="resultBtns">
+          <a class="btn primary" id="downloadBtn" href="#" download>Descargar</a>
+          <button class="btn" id="shareBtn" type="button" hidden>Compartir</button>
+          <button class="btn" id="closeResult" type="button">Seguir probando</button>
+        </div>
+      </section>
+    </section>
+
+    <aside class="panel">
+      <div class="tabs" role="tablist" aria-label="Controles">
+        <button type="button" role="tab" data-tab="filtros" aria-selected="true">Filtros</button>
+        <button type="button" role="tab" data-tab="pegatinas" aria-selected="false">Pegatinas</button>
+        <button type="button" role="tab" data-tab="marco" aria-selected="false">Marco</button>
+        <button type="button" role="tab" data-tab="ajustes" aria-selected="false">Ajustes</button>
+      </div>
+
+      <div class="pane" data-pane="filtros">
+        <h2>Filtro en vivo</h2>
+        <p class="hint">Se aplica a toda la imagen, también en la foto y el vídeo que guardes.</p>
+        <div class="chips" id="filterChips"></div>
+        <div class="field">
+          <label for="intensity">Intensidad del efecto <output id="intensityOut">85 %</output></label>
+          <input type="range" id="intensity" min="0" max="100" value="85">
+        </div>
+        <div class="note" id="fondoNote" hidden>
+          <b>Desenfoque de fondo:</b> si se detecta tu cara, el fondo se desenfoca y tú quedas nítido.
+          Si no hay detección, se desenfoca todo menos un óvalo central: colócate en el centro.
+        </div>
+      </div>
+
+      <div class="pane" data-pane="pegatinas" hidden>
+        <h2>Pegatina facial</h2>
+        <p class="hint">Con el seguimiento activado se pega a tu cara y se mueve contigo. Sin detección, arrástrala con el dedo sobre la imagen.</p>
+        <div class="chips" id="stickerChips"></div>
+        <div class="field">
+          <label for="stickerSize">Tamaño de la pegatina <output id="stickerSizeOut">100 %</output></label>
+          <input type="range" id="stickerSize" min="50" max="170" value="100">
+        </div>
+      </div>
+
+      <div class="pane" data-pane="marco" hidden>
+        <h2>Marco</h2>
+        <p class="hint">El marco sale también en la foto y el vídeo guardados.</p>
+        <div class="chips" id="frameChips"></div>
+        <div class="field">
+          <label for="caption">Texto al pie (opcional)</label>
+          <input type="text" id="caption" maxlength="42" placeholder="Ej.: Nochebuena 2026">
+        </div>
+      </div>
+
+      <div class="pane" data-pane="ajustes" hidden>
+        <h2>Ajustes</h2>
+        <p class="hint">Todo se procesa en tu dispositivo.</p>
+        <div class="switchRow">
+          <div class="txt"><b>Seguir mi cara</b><span>Descarga una librería gratuita de detección facial y analiza la imagen aquí mismo, sin enviarla a ningún servidor.</span></div>
+          <span class="switch"><input type="checkbox" id="followFace" checked aria-label="Seguir mi cara"></span>
+        </div>
+        <div class="switchRow">
+          <div class="txt"><b>Espejo (selfie)</b><span>Te ves como en un espejo, igual que en la cámara frontal del móvil.</span></div>
+          <span class="switch"><input type="checkbox" id="mirror" checked aria-label="Espejo selfie"></span>
+        </div>
+        <div class="switchRow">
+          <div class="txt"><b>Grabar vídeo con sonido</b><span>Pedirá permiso de micrófono al empezar a grabar.</span></div>
+          <span class="switch"><input type="checkbox" id="withAudio" aria-label="Grabar vídeo con sonido"></span>
+        </div>
+        <div class="field">
+          <label for="maxDur">Duración máxima del vídeo</label>
+          <select id="maxDur">
+            <option value="5">5 segundos</option>
+            <option value="10" selected>10 segundos</option>
+            <option value="15">15 segundos</option>
+          </select>
+        </div>
+        <div class="note">
+          El vídeo se guarda en el formato que permita tu navegador (MP4 en Safari, WebM en Chrome).
+          Si tu navegador no permite grabar desde la vista previa, te lo diré y podrás hacer fotos igual.
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <b>Nada se sube a ningún servidor.</b> La cámara, los filtros y el seguimiento facial funcionan en tu
+    dispositivo; la foto y el vídeo solo se guardan cuando tú pulsas Descargar o Compartir.
+    Si la detección facial no está disponible en tu navegador, los filtros siguen funcionando sobre toda
+    la imagen y las pegatinas se colocan a mano.
+  </footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var view = $("view"), ctx = view.getContext("2d");
+var video = $("cam"), stage = $("stage"), statusEl = $("status");
+var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- estado ---------- */
+var state = {
+  source: "demo",            // demo | camera | photo
+  filter: "vivo",
+  intensity: 0.85,
+  sticker: "gafas",
+  stickerScale: 1,
+  stickerPos: {x:0.5, y:0.42},
+  frame: "ninguno",
+  caption: "",
+  mirror: true,
+  facing: "user",
+  followFace: true,
+  timer: 0,
+  mode: "foto",
+  recording: false,
+  busy: false
+};
+var photoImg = null;
+var landmarks = null, faceDetected = false, lastFaceAt = 0;
+var stream = null, micStream = null;
+var recorder = null, recChunks = [], recStart = 0, recTick = null, recMime = "";
+var resultFile = null, resultURL = null;
+
+/* ---------- catálogos ---------- */
+var FILTERS = [
+  {id:"natural", label:"Natural", sw:"linear-gradient(135deg,#8fd0ff,#ffe3b3)"},
+  {id:"vivo",    label:"Color vivo", sw:"linear-gradient(135deg,#ff5f6d,#ffc371)"},
+  {id:"bn",      label:"Blanco y negro", sw:"linear-gradient(135deg,#f5f5f5,#222)"},
+  {id:"sepia",   label:"Sepia", sw:"linear-gradient(135deg,#d9a05b,#6b4226)"},
+  {id:"neon",    label:"Neón", sw:"linear-gradient(135deg,#00f5ff,#ff00c8)"},
+  {id:"glitch",  label:"Glitch", sw:"linear-gradient(90deg,#0ff 0 33%,#f0f 33% 66%,#ff0 66%)"},
+  {id:"espejo",  label:"Espejo doble", sw:"linear-gradient(90deg,#7dd3fc 50%,#f9a8d4 50%)"},
+  {id:"termica", label:"Térmica", sw:"linear-gradient(135deg,#2b0a4a,#ff2e63,#ffd166)"},
+  {id:"cine",    label:"Cine", sw:"linear-gradient(180deg,#111 0 22%,#c8a97a 22% 78%,#111 78%)"},
+  {id:"fondo",   label:"Fondo borroso", sw:"radial-gradient(circle at 50% 45%,#ffe3b3 0 26%,#5b7a99 60%)"}
+];
+var STICKERS = [
+  {id:"ninguna", label:"Ninguna"},
+  {id:"gafas",   label:"Gafas de sol"},
+  {id:"gato",    label:"Orejas de gato"},
+  {id:"corona",  label:"Corona"},
+  {id:"gorro",   label:"Gorro de Papá Noel"},
+  {id:"bigote",  label:"Bigote y pajarita"},
+  {id:"payaso",  label:"Payaso"},
+  {id:"estrellas", label:"Estrellas"},
+  {id:"corazones", label:"Corazones"},
+  {id:"malla",   label:"Malla facial"}
+];
+var FRAMES = [
+  {id:"ninguno", label:"Sin marco"},
+  {id:"neon",    label:"Neón"},
+  {id:"dorado",  label:"Dorado"},
+  {id:"polaroid",label:"Polaroid"},
+  {id:"cine",    label:"Cine"},
+  {id:"navidad", label:"Luces de Navidad"}
+];
+
+function buildChips(el, items, get, set){
+  items.forEach(function(it){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.dataset.id = it.id;
+    b.setAttribute("aria-pressed", get() === it.id ? "true" : "false");
+    if (it.sw){
+      var s = document.createElement("span"); s.className = "sw"; s.style.background = it.sw;
+      b.appendChild(s);
+    }
+    b.appendChild(document.createTextNode(it.label));
+    b.addEventListener("click", function(){
+      set(it.id);
+      Array.prototype.forEach.call(el.children, function(c){
+        c.setAttribute("aria-pressed", c.dataset.id === it.id ? "true" : "false");
+      });
+    });
+    el.appendChild(b);
+  });
+}
+buildChips($("filterChips"), FILTERS, function(){return state.filter;}, function(id){
+  state.filter = id;
+  $("fondoNote").hidden = id !== "fondo";
+  var f = FILTERS.filter(function(x){return x.id===id;})[0];
+  say("Filtro <strong>" + f.label + "</strong> aplicado.");
+});
+buildChips($("stickerChips"), STICKERS, function(){return state.sticker;}, function(id){
+  state.sticker = id; updateDragHint();
+});
+buildChips($("frameChips"), FRAMES, function(){return state.frame;}, function(id){
+  state.frame = id;
+});
+
+function say(html){ statusEl.innerHTML = html; }
+
+/* ---------- pestañas ---------- */
+Array.prototype.forEach.call(document.querySelectorAll(".tabs button"), function(btn){
+  btn.addEventListener("click", function(){
+    Array.prototype.forEach.call(document.querySelectorAll(".tabs button"), function(b){
+      b.setAttribute("aria-selected", b === btn ? "true" : "false");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".pane"), function(p){
+      p.hidden = p.dataset.pane !== btn.dataset.tab;
+    });
+  });
+});
+
+/* ---------- controles ---------- */
+$("intensity").addEventListener("input", function(e){
+  state.intensity = e.target.value / 100;
+  $("intensityOut").textContent = e.target.value + " %";
+});
+$("stickerSize").addEventListener("input", function(e){
+  state.stickerScale = e.target.value / 100;
+  $("stickerSizeOut").textContent = e.target.value + " %";
+});
+$("caption").addEventListener("input", function(e){ state.caption = e.target.value.trim(); });
+$("mirror").addEventListener("change", function(e){ state.mirror = e.target.checked; });
+$("followFace").addEventListener("change", function(e){
+  state.followFace = e.target.checked;
+  if (!state.followFace){ landmarks = null; faceDetected = false; }
+  else ensureFaceMesh();
+  updateFacePill(); updateDragHint();
+});
+function segWire(id, attr, fn){
+  Array.prototype.forEach.call($(id).children, function(b){
+    b.addEventListener("click", function(){
+      Array.prototype.forEach.call($(id).children, function(c){
+        c.setAttribute("aria-pressed", c === b ? "true" : "false");
+      });
+      fn(b.dataset[attr]);
+    });
+  });
+}
+segWire("timerSeg", "timer", function(v){ state.timer = parseInt(v, 10); });
+segWire("modeSeg", "mode", function(v){
+  state.mode = v;
+  var sh = $("shutter");
+  sh.classList.toggle("video", v === "video");
+  sh.setAttribute("aria-label", v === "video" ? "Grabar vídeo" : "Hacer la foto");
+  say(v === "video"
+    ? "Modo <strong>vídeo</strong>: pulsa el botón rojo para grabar y otra vez para parar."
+    : "Modo <strong>foto</strong>: pulsa el botón grande para disparar.");
+});
+
+/* ---------- lienzos auxiliares ---------- */
+var demoCanvas = document.createElement("canvas"); demoCanvas.width = 960; demoCanvas.height = 1200;
+var off1 = document.createElement("canvas"), off2 = document.createElement("canvas");
+function fitOff(c){
+  if (c.width !== view.width || c.height !== view.height){ c.width = view.width; c.height = view.height; }
+  return c.getContext("2d");
+}
+var grain = document.createElement("canvas"); grain.width = grain.height = 140;
+(function(){
+  var g = grain.getContext("2d"), img = g.createImageData(140,140);
+  for (var i=0;i<img.data.length;i+=4){
+    var v = Math.random()*255|0;
+    img.data[i]=img.data[i+1]=img.data[i+2]=v; img.data[i+3]=255;
+  }
+  g.putImageData(img,0,0);
+})();
+
+/* ¿soporta el navegador filtros de canvas? (Safari antiguo no) */
+var filterSupported = (function(){
+  var c = document.createElement("canvas").getContext("2d");
+  c.filter = "grayscale(1)";
+  return c.filter !== "none" && c.filter !== undefined;
+})();
+var lastCssFilter = "";
+
+function filterCSS(id, t){
+  switch(id){
+    case "natural": return "saturate("+(1+0.2*t)+") contrast("+(1+0.06*t)+")";
+    case "vivo":    return "saturate("+(1+1.25*t)+") contrast("+(1+0.22*t)+") brightness("+(1+0.04*t)+")";
+    case "bn":      return "grayscale("+t+") contrast("+(1+0.25*t)+") brightness("+(1+0.03*t)+")";
+    case "sepia":   return "sepia("+(0.95*t)+") saturate("+(1-0.25*t)+") contrast("+(1+0.12*t)+") brightness("+(1+0.05*t)+")";
+    case "neon":    return "saturate("+(1+2.2*t)+") contrast("+(1+0.3*t)+") hue-rotate("+(-14*t)+"deg) brightness("+(1+0.06*t)+")";
+    case "glitch":  return "saturate("+(1+1.4*t)+") contrast("+(1+0.35*t)+")";
+    case "espejo":  return "saturate("+(1+0.8*t)+") contrast("+(1+0.15*t)+")";
+    case "termica": return "invert("+(0.9*t)+") hue-rotate("+(180*t)+"deg) saturate("+(1+2.4*t)+") contrast("+(1+0.2*t)+")";
+    case "cine":    return "saturate("+(1-0.45*t)+") contrast("+(1+0.28*t)+") brightness("+(1-0.05*t)+") sepia("+(0.18*t)+")";
+    case "fondo":   return "saturate("+(1+0.25*t)+") contrast("+(1+0.08*t)+")";
+    default: return "none";
+  }
+}
+
+/* ---------- fuente de imagen ---------- */
+function drawable(){
+  if (state.source === "camera") return video.readyState >= 2 ? video : null;
+  if (state.source === "photo") return photoImg;
+  return demoCanvas;
+}
+function drawSourceInto(c, W, H){
+  var d = drawable(); if (!d) return false;
+  c.save();
+  if (state.mirror && state.source !== "demo"){ c.translate(W,0); c.scale(-1,1); }
+  c.drawImage(d, 0, 0, W, H);
+  c.restore();
+  return true;
+}
+function setCanvasSize(w, h){
+  var max = 1280, scale = Math.min(1, max / Math.max(w,h));
+  view.width = Math.round(w*scale); view.height = Math.round(h*scale);
+  stage.style.setProperty("--ar", String(view.width/view.height));
+}
+
+/* escena de prueba dibujada */
+function drawDemo(now){
+  var c = demoCanvas.getContext("2d"), W = 960, H = 1200;
+  var t = reducedMotion ? 0 : now/1000;
+  var sky = c.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,"#7ec8f7"); sky.addColorStop(.55,"#cdeffd"); sky.addColorStop(1,"#fdf3d8");
+  c.fillStyle = sky; c.fillRect(0,0,W,H);
+  c.fillStyle = "#ffd94d";
+  c.beginPath(); c.arc(790,190,78,0,7); c.fill();
+  c.fillStyle = "rgba(255,217,77,.35)";
+  c.beginPath(); c.arc(790,190,112,0,7); c.fill();
+  c.fillStyle = "rgba(255,255,255,.92)";
+  [[180,170,1],[560,110,.7],[330,300,.55]].forEach(function(cl,i){
+    var x = ((cl[0] + t*14*(i+1)) % 1150) - 90, y = cl[1], s = cl[2];
+    c.beginPath();
+    c.arc(x,y,52*s,0,7); c.arc(x+52*s,y+8*s,40*s,0,7); c.arc(x-52*s,y+10*s,38*s,0,7);
+    c.fill();
+  });
+  c.fillStyle = "#5ea86e";
+  c.beginPath(); c.moveTo(0,880);
+  c.quadraticCurveTo(240,720,520,860); c.quadraticCurveTo(760,970,960,850);
+  c.lineTo(960,1200); c.lineTo(0,1200); c.fill();
+  c.fillStyle = "#47875a";
+  c.beginPath(); c.moveTo(0,1010);
+  c.quadraticCurveTo(330,900,640,1000); c.quadraticCurveTo(830,1060,960,990);
+  c.lineTo(960,1200); c.lineTo(0,1200); c.fill();
+  /* persona */
+  var cx = 480, cy = 504, r = 185;
+  c.fillStyle = "#e4572e";
+  c.beginPath();
+  c.moveTo(cx-215,1200); c.quadraticCurveTo(cx-205,820,cx-105,760);
+  c.lineTo(cx+105,760); c.quadraticCurveTo(cx+205,820,cx+215,1200); c.fill();
+  c.fillStyle = "#f6c89f";
+  c.fillRect(cx-42,cy+r-46,84,110);
+  c.beginPath(); c.arc(cx,cy,r,0,7); c.fill();
+  c.fillStyle = "#5b3a29";
+  c.beginPath(); c.arc(cx,cy-26,r,Math.PI*1.02,Math.PI*1.98);
+  c.quadraticCurveTo(cx,cy-r-92,cx-r,cy-26); c.fill();
+  c.fillStyle = "#263238";
+  c.beginPath(); c.arc(cx-66,cy+6,13,0,7); c.arc(cx+66,cy+6,13,0,7); c.fill();
+  c.strokeStyle = "#b3543f"; c.lineWidth = 9; c.lineCap = "round";
+  c.beginPath(); c.arc(cx,cy+62,58,Math.PI*.18,Math.PI*.82); c.stroke();
+  c.fillStyle = "rgba(244,114,182,.55)";
+  c.beginPath(); c.arc(cx-112,cy+58,26,0,7); c.arc(cx+112,cy+58,26,0,7); c.fill();
+}
+
+/* ---------- puntos de la cara ---------- */
+function lmPoint(i, W, H){
+  var p = landmarks[i];
+  return { x:(state.mirror && state.source==="camera" ? 1-p.x : p.x)*W, y:p.y*H };
+}
+function faceAnchors(W, H){
+  if (landmarks && faceDetected){
+    var eyeL = avg(lmPoint(33,W,H), lmPoint(133,W,H));
+    var eyeR = avg(lmPoint(362,W,H), lmPoint(263,W,H));
+    var cheekL = lmPoint(234,W,H), cheekR = lmPoint(454,W,H);
+    var faceW = Math.hypot(cheekR.x-cheekL.x, cheekR.y-cheekL.y) * state.stickerScale;
+    return {
+      eyeMid: avg(eyeL,eyeR), eyeL:eyeL, eyeR:eyeR,
+      nose: lmPoint(1,W,H), mouth: lmPoint(13,W,H),
+      forehead: lmPoint(10,W,H), chin: lmPoint(152,W,H),
+      faceW: faceW,
+      angle: Math.atan2(eyeR.y-eyeL.y, eyeR.x-eyeL.x)
+    };
+  }
+  var u = W*0.44*state.stickerScale;
+  var ex = state.stickerPos.x*W, ey = state.stickerPos.y*H;
+  return {
+    eyeMid:{x:ex,y:ey}, eyeL:{x:ex-u*0.19,y:ey}, eyeR:{x:ex+u*0.19,y:ey},
+    nose:{x:ex,y:ey+u*0.17}, mouth:{x:ex,y:ey+u*0.36},
+    forehead:{x:ex,y:ey-u*0.44}, chin:{x:ex,y:ey+u*0.58},
+    faceW:u, angle:0
+  };
+}
+function avg(a,b){ return {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; }
+
+/* ---------- pegatinas dibujadas ---------- */
+function rr(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+function heart(c,x,y,s,color){
+  c.save(); c.translate(x,y); c.scale(s,s); c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0,.34);
+  c.bezierCurveTo(-.55,-.08,-.34,-.55,0,-.24);
+  c.bezierCurveTo(.34,-.55,.55,-.08,0,.34);
+  c.fill(); c.restore();
+}
+function sparkle(c,x,y,s,color){
+  c.save(); c.translate(x,y); c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0,-s); c.quadraticCurveTo(s*.14,-s*.14,s,0);
+  c.quadraticCurveTo(s*.14,s*.14,0,s); c.quadraticCurveTo(-s*.14,s*.14,-s,0);
+  c.quadraticCurveTo(-s*.14,-s*.14,0,-s); c.fill(); c.restore();
+}
+var orbitPts = [];
+for (var i=0;i<14;i++){
+  var a = i/14*Math.PI*2;
+  orbitPts.push({x:Math.cos(a), y:Math.sin(a)*0.82, s:0.05+((i*37)%10)/10*0.055, p:i*1.37});
+}
+function drawSticker(now, W, H){
+  var id = state.sticker;
+  if (id === "ninguna") return;
+  var A = faceAnchors(W,H), u = A.faceW;
+  var c = ctx;
+  c.save();
+  c.lineJoin = "round"; c.lineCap = "round";
+
+  if (id === "malla"){
+    if (landmarks && faceDetected){
+      c.fillStyle = "rgba(0,245,255,.9)";
+      var step = Math.max(1, Math.floor(landmarks.length/240));
+      for (var k=0;k<landmarks.length;k+=step){
+        var p = lmPoint(k,W,H);
+        c.beginPath(); c.arc(p.x,p.y,Math.max(1.6,W*0.0022),0,7); c.fill();
+      }
+      c.strokeStyle = "rgba(0,245,255,.35)"; c.lineWidth = 1.4;
+      c.beginPath();
+      [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109,10]
+        .forEach(function(idx,j){ var q = lmPoint(idx,W,H); j ? c.lineTo(q.x,q.y) : c.moveTo(q.x,q.y); });
+      c.stroke();
+    } else {
+      c.strokeStyle = "rgba(0,245,255,.85)"; c.lineWidth = Math.max(2,W*0.004);
+      c.setLineDash([10,8]);
+      c.beginPath(); c.ellipse(A.eyeMid.x, A.eyeMid.y+u*0.06, u*0.5, u*0.62, 0, 0, 7); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = "rgba(0,245,255,.8)";
+      for (var gy=-4;gy<=4;gy++) for (var gx=-3;gx<=3;gx++){
+        var px = A.eyeMid.x+gx*u*0.13, py = A.eyeMid.y+u*0.06+gy*u*0.13;
+        if (Math.pow(gx/3.4,2)+Math.pow(gy/4.6,2) < 1){
+          c.beginPath(); c.arc(px,py,Math.max(1.6,W*0.0024),0,7); c.fill();
+        }
+      }
+    }
+    c.restore(); return;
+  }
+
+  if (id === "estrellas" || id === "corazones"){
+    var cx = A.eyeMid.x, cy = A.eyeMid.y + u*0.04;
+    orbitPts.forEach(function(p){
+      var tw = reducedMotion ? 1 : 0.75 + 0.35*Math.sin(now/420 + p.p);
+      var x = cx + p.x*u*0.72, y = cy + p.y*u*0.72 + (reducedMotion?0:Math.sin(now/700+p.p)*u*0.02);
+      if (id === "estrellas") sparkle(c,x,y,p.s*u*tw, p.p>6 ? "#ffd94d" : "#fff3b0");
+      else heart(c,x,y,p.s*u*2.1*tw, p.p>6 ? "#ff4fa3" : "#ff7ab8");
+    });
+    c.restore(); return;
+  }
+
+  /* pegatinas ancladas: origen en el punto que toque, giradas con la cabeza */
+  function at(point, fn){
+    c.save(); c.translate(point.x, point.y); c.rotate(A.angle); fn(); c.restore();
+  }
+
+  if (id === "gafas"){
+    at(A.eyeMid, function(){
+      c.fillStyle = "#10151d";
+      rr(c,-u*0.46,-u*0.13,u*0.4,u*0.27,u*0.09); c.fill();
+      rr(c, u*0.06,-u*0.13,u*0.4,u*0.27,u*0.09); c.fill();
+      c.strokeStyle = "#10151d"; c.lineWidth = u*0.045;
+      c.beginPath(); c.moveTo(-u*0.06,-u*0.05); c.quadraticCurveTo(0,-u*0.11,u*0.06,-u*0.05); c.stroke();
+      c.beginPath(); c.moveTo(-u*0.46,-u*0.06); c.lineTo(-u*0.56,-u*0.1);
+      c.moveTo(u*0.46,-u*0.06); c.lineTo(u*0.56,-u*0.1); c.stroke();
+      c.fillStyle = "rgba(140,220,255,.5)";
+      [-0.36,0.16].forEach(function(off){
+        c.save(); c.translate(off*u,0); c.rotate(-0.5);
+        rr(c,-u*0.035,-u*0.1,u*0.07,u*0.2,u*0.03); c.fill(); c.restore();
+      });
+    });
+  }
+  else if (id === "gato"){
+    at(A.forehead, function(){
+      [-1,1].forEach(function(s){
+        c.fillStyle = "#3a3f4a";
+        c.beginPath();
+        c.moveTo(s*u*0.16,u*0.06); c.lineTo(s*u*0.3,-u*0.34); c.lineTo(s*u*0.48,u*0.02);
+        c.closePath(); c.fill();
+        c.fillStyle = "#ff9ec4";
+        c.beginPath();
+        c.moveTo(s*u*0.24,-u*0.02); c.lineTo(s*u*0.31,-u*0.22); c.lineTo(s*u*0.4,-u*0.02);
+        c.closePath(); c.fill();
+      });
+    });
+    at(A.nose, function(){
+      c.fillStyle = "#ff7ab8";
+      c.beginPath(); c.moveTo(-u*0.045,-u*0.02); c.lineTo(u*0.045,-u*0.02); c.lineTo(0,u*0.045);
+      c.closePath(); c.fill();
+      c.strokeStyle = "rgba(40,40,50,.75)"; c.lineWidth = u*0.012;
+      [-1,1].forEach(function(s){
+        for (var wI=0;wI<3;wI++){
+          c.beginPath();
+          c.moveTo(s*u*0.1, u*(0.0+wI*0.045));
+          c.lineTo(s*u*0.42, u*(-0.05+wI*0.07));
+          c.stroke();
+        }
+      });
+    });
+  }
+  else if (id === "corona"){
+    at(A.forehead, function(){
+      var y = -u*0.02;
+      var grad = c.createLinearGradient(0,y-u*0.34,0,y);
+      grad.addColorStop(0,"#ffe27a"); grad.addColorStop(1,"#e8a91c");
+      c.fillStyle = grad;
+      c.beginPath();
+      c.moveTo(-u*0.34,y); c.lineTo(-u*0.36,y-u*0.3); c.lineTo(-u*0.17,y-u*0.13);
+      c.lineTo(0,y-u*0.38); c.lineTo(u*0.17,y-u*0.13); c.lineTo(u*0.36,y-u*0.3);
+      c.lineTo(u*0.34,y); c.closePath(); c.fill();
+      c.fillStyle = "#c9820e"; rr(c,-u*0.34,y-u*0.07,u*0.68,u*0.07,u*0.03); c.fill();
+      [["#ff4757",-0.2],["#2ea8ff",0],["#37d99a",0.2]].forEach(function(g){
+        c.fillStyle = g[0];
+        c.beginPath(); c.arc(g[1]*u, y-u*0.035, u*0.032, 0, 7); c.fill();
+      });
+      [-0.36,0,0.36].forEach(function(off,i){
+        c.fillStyle = "#fff3b0";
+        c.beginPath(); c.arc(off*u, y-(i===1?u*0.4:u*0.32), u*0.04, 0, 7); c.fill();
+      });
+    });
+  }
+  else if (id === "gorro"){
+    at(A.forehead, function(){
+      c.fillStyle = "#d92332";
+      c.beginPath();
+      c.moveTo(-u*0.42,u*0.04);
+      c.quadraticCurveTo(-u*0.4,-u*0.34,-u*0.02,-u*0.42);
+      c.quadraticCurveTo(u*0.34,-u*0.48,u*0.52,-u*0.2);
+      c.quadraticCurveTo(u*0.3,-u*0.16,u*0.4,u*0.04);
+      c.closePath(); c.fill();
+      c.fillStyle = "#fff";
+      rr(c,-u*0.46,-u*0.03,u*0.92,u*0.15,u*0.07); c.fill();
+      c.beginPath(); c.arc(u*0.55,-u*0.18,u*0.1,0,7); c.fill();
+    });
+  }
+  else if (id === "bigote"){
+    at(A.mouth, function(){
+      c.fillStyle = "#3a2a20";
+      [-1,1].forEach(function(s){
+        c.beginPath();
+        c.moveTo(0,-u*0.07);
+        c.bezierCurveTo(s*u*0.16,-u*0.13, s*u*0.34,-u*0.1, s*u*0.4,-u*0.02);
+        c.bezierCurveTo(s*u*0.3,u*0.05, s*u*0.12,u*0.05, 0,u*0.01);
+        c.closePath(); c.fill();
+      });
+    });
+    at(A.chin, function(){
+      c.fillStyle = "#c81e3a";
+      [-1,1].forEach(function(s){
+        c.beginPath();
+        c.moveTo(0,u*0.1); c.lineTo(s*u*0.24,-u*0.02); c.lineTo(s*u*0.24,u*0.22);
+        c.closePath(); c.fill();
+      });
+      c.fillStyle = "#8f1229";
+      c.beginPath(); c.arc(0,u*0.1,u*0.055,0,7); c.fill();
+    });
+  }
+  else if (id === "payaso"){
+    at(A.forehead, function(){
+      var cols = ["#ff4757","#ffd94d","#2ea8ff","#37d99a","#ff4fa3"];
+      for (var bI=0;bI<9;bI++){
+        var bx = -u*0.42 + bI*u*0.105;
+        var by = -u*0.06 - Math.sin(bI/8*Math.PI)*u*0.16;
+        c.fillStyle = cols[bI%cols.length];
+        c.beginPath(); c.arc(bx,by,u*0.095,0,7); c.fill();
+      }
+    });
+    at(A.nose, function(){
+      var g2 = c.createRadialGradient(-u*0.03,-u*0.04,u*0.01,0,0,u*0.11);
+      g2.addColorStop(0,"#ff8a8a"); g2.addColorStop(1,"#d90429");
+      c.fillStyle = g2;
+      c.beginPath(); c.arc(0,0,u*0.105,0,7); c.fill();
+    });
+    at(A.mouth, function(){
+      c.strokeStyle = "#d90429"; c.lineWidth = u*0.035;
+      c.beginPath(); c.arc(0,-u*0.05,u*0.24,Math.PI*0.15,Math.PI*0.85); c.stroke();
+    });
+  }
+  c.restore();
+}
+
+/* ---------- marcos ---------- */
+function drawFrame(W,H,now){
+  var id = state.frame, c = ctx;
+  if (id === "ninguno" && !state.caption) return;
+  c.save();
+  var cap = state.caption;
+  function caption(y, color, size){
+    if (!cap) return;
+    c.fillStyle = color;
+    c.font = "700 " + (size || Math.max(20,W*0.042)) + "px 'Avenir Next','Trebuchet MS',system-ui,sans-serif";
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(cap, W/2, y, W*0.86);
+  }
+  if (id === "neon"){
+    var grad = c.createLinearGradient(0,0,W,H);
+    grad.addColorStop(0,"#00f5ff"); grad.addColorStop(.5,"#2ea8ff"); grad.addColorStop(1,"#ff00c8");
+    c.strokeStyle = grad; c.lineWidth = Math.max(5,W*0.012);
+    c.shadowColor = "#2ea8ff"; c.shadowBlur = 22;
+    rr(c,W*0.025,W*0.025,W*0.95,H-W*0.05,W*0.05); c.stroke();
+    c.shadowBlur = 0;
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 2;
+    rr(c,W*0.045,W*0.045,W*0.91,H-W*0.09,W*0.04); c.stroke();
+    caption(H-W*0.085, "#fff");
+  }
+  else if (id === "dorado"){
+    c.strokeStyle = "#f5c451"; c.lineWidth = Math.max(6,W*0.014);
+    c.strokeRect(W*0.03,W*0.03,W*0.94,H-W*0.06);
+    c.strokeStyle = "#b8860b"; c.lineWidth = 2.5;
+    c.strokeRect(W*0.055,W*0.055,W*0.89,H-W*0.11);
+    c.fillStyle = "#f5c451";
+    [[.03,.03],[.97,.03],[.03,1-.03*W/H],[.97,1-.03*W/H]].forEach(function(p){
+      sparkle(c, p[0]*W, p[1]*H, W*0.035, "#ffe27a");
+    });
+    caption(H-W*0.09, "#ffe9b0");
+  }
+  else if (id === "polaroid"){
+    var side = W*0.055, bottom = H*0.17;
+    c.fillStyle = "#fdfdfa";
+    c.fillRect(0,0,W,side); c.fillRect(0,H-bottom,W,bottom);
+    c.fillRect(0,0,side,H); c.fillRect(W-side,0,side,H);
+    if (cap){
+      c.fillStyle = "#333";
+      c.font = "italic 600 " + Math.max(22,W*0.05) + "px Georgia,serif";
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(cap, W/2, H-bottom/2, W*0.84);
+    }
+  }
+  else if (id === "cine"){
+    var bar = H*0.095;
+    c.fillStyle = "#000";
+    c.fillRect(0,0,W,bar); c.fillRect(0,H-bar,W,bar);
+    if (cap){
+      c.fillStyle = "#f5e9c9";
+      c.font = "600 " + Math.max(18,W*0.036) + "px Georgia,serif";
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(cap.toUpperCase().split("").join("  "), W/2, H-bar/2, W*0.9);
+    }
+  }
+  else if (id === "navidad"){
+    var cols = ["#ff4757","#ffd94d","#37d99a","#2ea8ff","#ff4fa3"];
+    var inset = W*0.035, step = W*0.085, idx = 0;
+    c.strokeStyle = "rgba(20,60,35,.9)"; c.lineWidth = Math.max(4,W*0.01);
+    rr(c,inset,inset,W-inset*2,H-inset*2,W*0.04); c.stroke();
+    function bulb(x,y){
+      var on = reducedMotion || Math.sin(now/380 + idx*1.7) > -0.35;
+      c.save();
+      if (on){ c.shadowColor = cols[idx%cols.length]; c.shadowBlur = 16; }
+      c.fillStyle = on ? cols[idx%cols.length] : "#5a6b7a";
+      c.beginPath(); c.arc(x,y,W*0.016,0,7); c.fill();
+      c.restore(); idx++;
+    }
+    for (var x=inset+step/2; x<W-inset; x+=step){ bulb(x,inset); }
+    for (var y=inset+step/2; y<H-inset; y+=step){ bulb(W-inset,y); }
+    for (var x2=W-inset-step/2; x2>inset; x2-=step){ bulb(x2,H-inset); }
+    for (var y2=H-inset-step/2; y2>inset; y2-=step){ bulb(inset,y2); }
+    caption(H-W*0.1, "#fff");
+  }
+  else if (cap){
+    c.shadowColor = "rgba(0,0,0,.65)"; c.shadowBlur = 10;
+    caption(H-W*0.07, "#fff");
+  }
+  c.restore();
+}
+
+/* ---------- render principal ---------- */
+var glitchSeedAt = 0, glitchSlices = [];
+function render(now){
+  requestAnimationFrame(render);
+  var W = view.width, H = view.height, t = state.intensity;
+  if (state.source === "demo") drawDemo(now);
+
+  if (!filterSupported){
+    var css = filterCSS(state.filter, t);
+    if (css !== lastCssFilter){ view.style.filter = css; lastCssFilter = css; }
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.filter = filterSupported ? filterCSS(state.filter, t) : "none";
+
+  if (state.filter === "fondo" && filterSupported){
+    ctx.filter = "blur(" + Math.round(4+20*t) + "px) saturate(" + (1+0.3*t) + ")";
+    drawSourceInto(ctx, W, H);
+    /* capa nítida con máscara suave sobre la cara */
+    var oc = fitOff(off2);
+    oc.clearRect(0,0,W,H);
+    oc.filter = filterCSS("fondo", t);
+    drawSourceInto(oc, W, H);
+    var A = faceAnchors(W,H);
+    var cx = A.eyeMid.x, cy = A.eyeMid.y + A.faceW*0.08;
+    var rx = A.faceW*0.95, ry = A.faceW*1.12;
+    oc.globalCompositeOperation = "destination-in";
+    oc.save(); oc.translate(cx,cy); oc.scale(rx,ry);
+    var mask = oc.createRadialGradient(0,0,0.55,0,0,1);
+    mask.addColorStop(0,"rgba(0,0,0,1)"); mask.addColorStop(1,"rgba(0,0,0,0)");
+    oc.fillStyle = mask; oc.fillRect(-1,-1,2,2);
+    oc.restore();
+    oc.globalCompositeOperation = "source-over";
+    ctx.filter = "none";
+    ctx.drawImage(off2,0,0);
+  }
+  else if (state.filter === "espejo"){
+    var oc1 = fitOff(off1);
+    oc1.clearRect(0,0,W,H); oc1.filter = "none";
+    drawSourceInto(oc1, W, H);
+    ctx.drawImage(off1, 0,0,W/2,H, 0,0,W/2,H);
+    ctx.save(); ctx.translate(W,0); ctx.scale(-1,1);
+    ctx.drawImage(off1, 0,0,W/2,H, 0,0,W/2,H);
+    ctx.restore();
+  }
+  else {
+    if (!drawSourceInto(ctx, W, H)){
+      ctx.filter = "none";
+      ctx.fillStyle = "#0b1119"; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle = "#9db0c3"; ctx.textAlign = "center";
+      ctx.font = "600 " + Math.max(20,W*0.04) + "px system-ui,sans-serif";
+      ctx.fillText("Encendiendo la cámara…", W/2, H/2);
+    }
+  }
+  ctx.restore();
+
+  /* efectos extra por filtro */
+  ctx.save();
+  if (state.filter === "neon"){
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = 0.32*t;
+    ctx.filter = filterSupported ? "blur(7px) saturate(3.2) hue-rotate(-18deg)" : "none";
+    drawSourceInto(ctx, W, H);
+    ctx.filter = "none";
+    var ng = ctx.createLinearGradient(0,0,0,H);
+    ng.addColorStop(0,"rgba(0,245,255,"+(0.16*t)+")");
+    ng.addColorStop(1,"rgba(255,0,200,"+(0.16*t)+")");
+    ctx.fillStyle = ng; ctx.fillRect(0,0,W,H);
+    ctx.globalAlpha = 0.1*t; ctx.fillStyle = "#000";
+    for (var sy=0; sy<H; sy+=5) ctx.fillRect(0,sy,W,2);
+  }
+  else if (state.filter === "glitch"){
+    if (now - glitchSeedAt > (reducedMotion ? 900 : 130)){
+      glitchSeedAt = now; glitchSlices = [];
+      var n = Math.round(4 + 9*t);
+      for (var gi=0; gi<n; gi++){
+        glitchSlices.push({
+          y: Math.random()*H, h: 6+Math.random()*H*0.05,
+          dx: (Math.random()-0.5)*W*0.14*t,
+          hue: [90,-90,180][gi%3]
+        });
+      }
+    }
+    var gc = fitOff(off1);
+    gc.clearRect(0,0,W,H); gc.filter = "none";
+    gc.drawImage(view,0,0);
+    glitchSlices.forEach(function(s){
+      ctx.filter = filterSupported ? "hue-rotate("+s.hue+"deg) saturate(2.4)" : "none";
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(off1, 0,s.y,W,s.h, s.dx,s.y,W,s.h);
+    });
+    ctx.filter = "none"; ctx.globalAlpha = 0.13*t; ctx.fillStyle = "#000";
+    for (var gy2=0; gy2<H; gy2+=4) ctx.fillRect(0,gy2,W,1.6);
+    ctx.globalAlpha = 0.5*t;
+    ctx.fillStyle = "#0ff"; ctx.fillRect(0, Math.random()*H, W, 2);
+    ctx.fillStyle = "#f0f"; ctx.fillRect(0, Math.random()*H, W, 2);
+  }
+  else if (state.filter === "cine"){
+    var vg = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.78);
+    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,"+(0.55*t)+")");
+    ctx.fillStyle = vg; ctx.fillRect(0,0,W,H);
+    ctx.globalAlpha = 0.07*t;
+    var pat = ctx.createPattern(grain,"repeat");
+    ctx.save();
+    ctx.translate(-Math.random()*140,-Math.random()*140);
+    ctx.fillStyle = pat; ctx.fillRect(0,0,W+140,H+140);
+    ctx.restore();
+  }
+  else if (state.filter === "bn" || state.filter === "sepia"){
+    var vg2 = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.5,W/2,H/2,Math.max(W,H)*0.85);
+    vg2.addColorStop(0,"rgba(0,0,0,0)"); vg2.addColorStop(1,"rgba(0,0,0,"+(0.34*t)+")");
+    ctx.fillStyle = vg2; ctx.fillRect(0,0,W,H);
+  }
+  ctx.restore();
+
+  drawSticker(now, W, H);
+  drawFrame(W, H, now);
+  maybeSendFace(now);
+}
+requestAnimationFrame(render);
+
+/* ---------- detección facial (MediaPipe, en el dispositivo) ---------- */
+var faceMesh = null, faceMeshPromise = null, faceSending = false, lastSendAt = 0, faceMeshFailed = false;
+function ensureFaceMesh(){
+  if (!state.followFace || faceMesh || faceMeshPromise || faceMeshFailed) return;
+  if (state.source === "demo") return;
+  setFacePill("Cargando seguimiento…", false);
+  faceMeshPromise = new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js";
+    s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  }).then(function(){
+    if (typeof FaceMesh === "undefined") throw new Error("sin librería");
+    faceMesh = new FaceMesh({ locateFile: function(f){
+      return "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/" + f;
+    }});
+    faceMesh.setOptions({
+      maxNumFaces: 1, refineLandmarks: false,
+      minDetectionConfidence: 0.5, minTrackingConfidence: 0.5
+    });
+    faceMesh.onResults(onFaceResults);
+    return faceMesh.initialize ? faceMesh.initialize() : null;
+  }).then(function(){
+    faceMeshPromise = null;
+    updateFacePill();
+    if (state.source === "photo") sendFaceOnce();
+  }).catch(function(){
+    faceMesh = null; faceMeshPromise = null; faceMeshFailed = true;
+    landmarks = null; faceDetected = false;
+    setFacePill("Sin seguimiento: a mano", false);
+    say("Tu navegador no ha podido cargar la detección facial. No pasa nada: <strong>arrastra la pegatina</strong> para colocarla.");
+    updateDragHint();
+  });
+}
+function onFaceResults(res){
+  var lm = res && res.multiFaceLandmarks && res.multiFaceLandmarks[0];
+  if (lm){
+    if (landmarks && landmarks.length === lm.length){
+      for (var i=0;i<lm.length;i++){
+        landmarks[i].x += (lm[i].x - landmarks[i].x) * 0.55;
+        landmarks[i].y += (lm[i].y - landmarks[i].y) * 0.55;
+      }
+    } else {
+      landmarks = lm.map(function(p){ return {x:p.x, y:p.y}; });
+    }
+    faceDetected = true; lastFaceAt = performance.now();
+  } else if (performance.now() - lastFaceAt > 700){
+    faceDetected = false; landmarks = null;
+  }
+  updateFacePill(); updateDragHint();
+}
+function maybeSendFace(now){
+  if (!faceMesh || !state.followFace || faceSending) return;
+  if (state.source !== "camera" || video.readyState < 2) return;
+  if (now - lastSendAt < 85) return;
+  lastSendAt = now; faceSending = true;
+  faceMesh.send({image: video}).then(function(){ faceSending = false; })
+    .catch(function(){
+      faceSending = false; faceMeshFailed = true; faceMesh = null;
+      landmarks = null; faceDetected = false;
+      setFacePill("Sin seguimiento: a mano", false); updateDragHint();
+    });
+}
+function sendFaceOnce(){
+  if (!faceMesh || !photoImg) return;
+  faceMesh.send({image: photoImg}).catch(function(){});
+}
+function setFacePill(txt, ok){
+  $("facePillTxt").textContent = txt;
+  $("facePill").classList.toggle("ok", !!ok);
+}
+function updateFacePill(){
+  if (state.source === "demo") return setFacePill("Modo prueba", false);
+  if (!state.followFace) return setFacePill("Pegatina manual", false);
+  if (faceMeshFailed) return setFacePill("Sin seguimiento: a mano", false);
+  if (faceDetected) return setFacePill("Cara detectada", true);
+  setFacePill(faceMesh ? "Buscando tu cara…" : "Cargando seguimiento…", false);
+}
+function updateDragHint(){
+  var show = state.sticker !== "ninguna" && !faceDetected;
+  $("dragHint").hidden = !show;
+  view.classList.toggle("draggable", show);
+}
+
+/* arrastrar la pegatina */
+var dragging = false;
+function canvasPos(e){
+  var r = view.getBoundingClientRect();
+  var scale = Math.min(r.width/view.width, r.height/view.height);
+  var dw = view.width*scale, dh = view.height*scale;
+  var ox = r.left + (r.width-dw)/2, oy = r.top + (r.height-dh)/2;
+  return {
+    x: Math.min(0.95, Math.max(0.05, (e.clientX-ox)/dw)),
+    y: Math.min(0.95, Math.max(0.05, (e.clientY-oy)/dh))
+  };
+}
+view.addEventListener("pointerdown", function(e){
+  if (state.sticker === "ninguna" || faceDetected) return;
+  dragging = true;
+  view.setPointerCapture(e.pointerId);
+  state.stickerPos = canvasPos(e);
+});
+view.addEventListener("pointermove", function(e){
+  if (dragging) state.stickerPos = canvasPos(e);
+});
+view.addEventListener("pointerup", function(){ dragging = false; });
+view.addEventListener("pointercancel", function(){ dragging = false; });
+
+/* ---------- cámara / foto / prueba ---------- */
+function setSource(src, badge){
+  state.source = src;
+  $("sourceBadge").textContent = badge;
+  $("demoBtn").hidden = src === "demo";
+  $("camBtnTxt").textContent = src === "camera" ? "Apagar cámara" : "Encender cámara";
+  landmarks = null; faceDetected = false;
+  updateFacePill(); updateDragHint();
+}
+function stopStream(){
+  if (stream){ stream.getTracks().forEach(function(tr){ tr.stop(); }); stream = null; }
+  video.srcObject = null;
+}
+function startCamera(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    say("Este navegador no deja usar la cámara desde aquí. Prueba con <strong>Usar una foto</strong> o abre la página en Safari o Chrome.");
+    return Promise.resolve(false);
+  }
+  say("Pidiendo permiso de cámara…");
+  stopStream();
+  return navigator.mediaDevices.getUserMedia({
+    video: { facingMode: state.facing, width:{ideal:1280}, height:{ideal:1280} },
+    audio: false
+  }).then(function(s){
+    stream = s;
+    video.srcObject = s;
+    return video.play();
+  }).then(function(){
+    setCanvasSize(video.videoWidth || 960, video.videoHeight || 1200);
+    state.mirror = state.facing === "user";
+    $("mirror").checked = state.mirror;
+    setSource("camera", state.facing === "user" ? "Cámara frontal" : "Cámara trasera");
+    say("Cámara encendida. Elige filtro y pegatina, y <strong>dispara</strong>.");
+    ensureFaceMesh();
+    return true;
+  }).catch(function(err){
+    var msg = "No he podido encender la cámara.";
+    if (err && err.name === "NotAllowedError") msg = "Permiso de cámara denegado. Actívalo en los ajustes del navegador y vuelve a intentarlo.";
+    else if (err && err.name === "NotFoundError") msg = "No se ha encontrado ninguna cámara en este dispositivo.";
+    else if (err && err.name === "NotReadableError") msg = "La cámara está ocupada por otra aplicación. Ciérrala y prueba otra vez.";
+    say(msg + " Mientras tanto puedes <strong>usar una foto</strong> o seguir en modo prueba.");
+    return false;
+  });
+}
+$("camBtn").addEventListener("click", function(){
+  if (state.source === "camera"){
+    stopStream();
+    setCanvasSize(960,1200);
+    setSource("demo","Modo prueba");
+    say("Cámara apagada. Estás en <strong>modo prueba</strong>.");
+  } else startCamera();
+});
+$("flipBtn").addEventListener("click", function(){
+  state.facing = state.facing === "user" ? "environment" : "user";
+  startCamera();
+});
+$("demoBtn").addEventListener("click", function(){
+  stopStream();
+  setCanvasSize(960,1200);
+  setSource("demo","Modo prueba");
+  say("Estás en <strong>modo prueba</strong>: prueba los filtros y, cuando quieras, enciende la cámara.");
+});
+$("photoBtn").addEventListener("click", function(){ $("fileInput").click(); });
+$("fileInput").addEventListener("change", function(e){
+  var file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  var url = URL.createObjectURL(file);
+  var img = new Image();
+  img.onload = function(){
+    stopStream();
+    photoImg = img;
+    setCanvasSize(img.naturalWidth, img.naturalHeight);
+    state.mirror = false; $("mirror").checked = false;
+    setSource("photo","Tu foto");
+    say("Foto cargada. Ponle filtro y pegatina, y guarda el resultado con el botón grande.");
+    ensureFaceMesh();
+    if (faceMesh) sendFaceOnce();
+  };
+  img.onerror = function(){ say("Esa imagen no se ha podido abrir. Prueba con otra."); URL.revokeObjectURL(url); };
+  img.src = url;
+});
+
+/* ---------- captura ---------- */
+function stamp(){
+  var d = new Date(), p = function(n){ return (n<10?"0":"")+n; };
+  return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());
+}
+function countdown(){
+  if (!state.timer) return Promise.resolve();
+  var el = $("countdown"), n = state.timer;
+  el.hidden = false; el.textContent = n;
+  return new Promise(function(resolve){
+    var iv = setInterval(function(){
+      n--;
+      if (n <= 0){ clearInterval(iv); el.hidden = true; resolve(); }
+      else el.textContent = n;
+    }, 1000);
+  });
+}
+/* ajuste por píxel solo si el navegador no soporta filtros de canvas */
+function pixelAdjust(canvas){
+  var id = state.filter, t = state.intensity;
+  if (["natural","vivo","bn","sepia","neon","termica","cine"].indexOf(id) < 0) return;
+  var c = canvas.getContext("2d");
+  var img = c.getImageData(0,0,canvas.width,canvas.height), d = img.data;
+  var sat = id==="vivo" ? 1+1.25*t : id==="neon" ? 1+2.2*t : id==="cine" ? 1-0.45*t : 1+0.2*t;
+  var con = 1 + 0.22*t;
+  for (var i=0;i<d.length;i+=4){
+    var r=d[i], g=d[i+1], b=d[i+2];
+    if (id === "termica"){ r=255-r; g=255-g; b=255-b; var tmp=r; r=b; b=tmp; }
+    var lum = 0.299*r + 0.587*g + 0.114*b;
+    if (id === "bn"){ r += (lum-r)*t; g += (lum-g)*t; b += (lum-b)*t; }
+    else if (id === "sepia"){
+      var sr = Math.min(255, r*0.393+g*0.769+b*0.189);
+      var sg = Math.min(255, r*0.349+g*0.686+b*0.168);
+      var sb = Math.min(255, r*0.272+g*0.534+b*0.131);
+      r += (sr-r)*t; g += (sg-g)*t; b += (sb-b)*t;
+    } else {
+      r = lum + (r-lum)*sat; g = lum + (g-lum)*sat; b = lum + (b-lum)*sat;
+    }
+    d[i]   = Math.max(0,Math.min(255,(r-128)*con+128));
+    d[i+1] = Math.max(0,Math.min(255,(g-128)*con+128));
+    d[i+2] = Math.max(0,Math.min(255,(b-128)*con+128));
+  }
+  c.putImageData(img,0,0);
+}
+function showResult(blob, kind, ext){
+  if (resultURL) URL.revokeObjectURL(resultURL);
+  resultURL = URL.createObjectURL(blob);
+  resultFile = new File([blob], "camara-filtros-" + stamp() + "." + ext, {type: blob.type});
+  var img = $("resultImg"), vid = $("resultVideo");
+  img.hidden = kind !== "foto"; vid.hidden = kind !== "video";
+  if (kind === "foto") img.src = resultURL; else { vid.src = resultURL; }
+  $("resultTitle").textContent = kind === "foto" ? "Tu foto está lista" : "Tu vídeo está listo";
+  var dl = $("downloadBtn");
+  dl.href = resultURL; dl.download = resultFile.name;
+  dl.textContent = kind === "foto" ? "Descargar foto" : "Descargar vídeo";
+  $("shareBtn").hidden = !(navigator.canShare && navigator.canShare({files:[resultFile]}));
+  $("result").hidden = false;
+  $("result").scrollIntoView({behavior: reducedMotion ? "auto" : "smooth", block:"nearest"});
+}
+function takePhoto(){
+  var flash = $("flash");
+  flash.style.opacity = "0.9";
+  setTimeout(function(){ flash.style.opacity = "0"; }, 60);
+  var out = view;
+  if (!filterSupported){
+    out = document.createElement("canvas");
+    out.width = view.width; out.height = view.height;
+    out.getContext("2d").drawImage(view,0,0);
+    pixelAdjust(out);
+  }
+  out.toBlob(function(blob){
+    if (!blob){ say("No se ha podido crear la foto. Prueba otra vez."); return; }
+    showResult(blob, "foto", "jpg");
+    say("Foto hecha. <strong>Descárgala</strong> o compártela desde aquí abajo.");
+  }, "image/jpeg", 0.92);
+}
+function pickMime(){
+  if (typeof MediaRecorder === "undefined") return null;
+  var cands = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  for (var i=0;i<cands.length;i++){
+    if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+  }
+  return "";
+}
+function startRecording(){
+  if (!view.captureStream || typeof MediaRecorder === "undefined"){
+    say("Este navegador no permite grabar vídeo desde la vista previa. Puedes hacer <strong>fotos</strong> con todos los filtros.");
+    return;
+  }
+  var mime = pickMime();
+  var canvasStream = view.captureStream(30);
+  var begin = function(){
+    var tracks = canvasStream.getVideoTracks().slice();
+    if (micStream) tracks = tracks.concat(micStream.getAudioTracks());
+    var combined = new MediaStream(tracks);
+    try {
+      recorder = new MediaRecorder(combined, mime ? {mimeType:mime, videoBitsPerSecond:6000000} : undefined);
+    } catch(e){
+      say("No se ha podido empezar la grabación en este navegador. Prueba en modo foto.");
+      return;
+    }
+    recMime = recorder.mimeType || mime || "video/webm";
+    recChunks = [];
+    recorder.ondataavailable = function(e){ if (e.data && e.data.size) recChunks.push(e.data); };
+    recorder.onstop = finishRecording;
+    recorder.start(250);
+    state.recording = true;
+    recStart = performance.now();
+    $("shutter").classList.add("recording");
+    $("shutter").setAttribute("aria-label","Detener la grabación");
+    var badge = $("recBadge"); badge.hidden = false; badge.textContent = "● 0:00";
+    var maxMs = parseInt($("maxDur").value,10) * 1000;
+    recTick = setInterval(function(){
+      var ms = performance.now() - recStart;
+      var s = Math.floor(ms/1000);
+      badge.textContent = "● 0:" + (s<10?"0":"") + s;
+      if (ms >= maxMs) stopRecording();
+    }, 200);
+    say("Grabando… pulsa el botón otra vez para parar.");
+  };
+  if ($("withAudio").checked && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+      micStream = s; begin();
+    }).catch(function(){
+      say("Sin permiso de micrófono: grabo el vídeo <strong>sin sonido</strong>.");
+      begin();
+    });
+  } else begin();
+}
+function stopRecording(){
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+}
+function finishRecording(){
+  clearInterval(recTick);
+  state.recording = false;
+  $("shutter").classList.remove("recording");
+  $("shutter").setAttribute("aria-label","Grabar vídeo");
+  $("recBadge").hidden = true;
+  if (micStream){ micStream.getTracks().forEach(function(tr){ tr.stop(); }); micStream = null; }
+  var type = recMime.split(";")[0] || "video/webm";
+  var ext = type.indexOf("mp4") >= 0 ? "mp4" : "webm";
+  var blob = new Blob(recChunks, {type:type});
+  if (!blob.size){ say("La grabación ha salido vacía. Prueba otra vez."); return; }
+  showResult(blob, "video", ext);
+  say("Vídeo grabado. <strong>Descárgalo</strong> o compártelo desde aquí abajo.");
+}
+$("shutter").addEventListener("click", function(){
+  if (state.recording){ stopRecording(); return; }
+  if (state.busy) return;
+  state.busy = true;
+  countdown().then(function(){
+    state.busy = false;
+    if (state.mode === "foto") takePhoto(); else startRecording();
+  });
+});
+$("closeResult").addEventListener("click", function(){ $("result").hidden = true; });
+$("shareBtn").addEventListener("click", function(){
+  if (!resultFile || !navigator.share) return;
+  navigator.share({files:[resultFile], title:"Cámara con filtros"}).catch(function(){});
+});
+
+updateDragHint();
+updateFacePill();
+})();
+</script>
+</body>
+</html>
